@@ -45,6 +45,7 @@ function readTabs(key, ev) {
   let v;
   try { v = JSON.parse(localStorage.getItem(key)); } catch { /* storage unavailable */ }
   if (!Array.isArray(v)) v = Object.keys(ev.curated);
+  v = v.map((a) => ev.aliases[a] || a);
   return v.filter((a, i) => ev.byArch[a] && v.indexOf(a) === i);
 }
 
@@ -96,7 +97,7 @@ function MetaGuide({ slug, ev }) {
   const submit = (e) => {
     e.preventDefault();
     if (!query.trim()) return;
-    const hits = findArchetypes(query, ev.names);
+    const hits = findArchetypes(query, ev.names, ev.aliases);
     if (hits.length === 1) { setQuery(''); go(hits[0]); }
     else if (hits.length > 1) setMsg({ hits });
     else setMsg({ none: query.trim() });
@@ -235,6 +236,8 @@ function ArchetypePanel({ ev, name }) {
   const one = ds.length === 1;
   const finishes = ds.map(finishLabel);
   const curated = ev.curated[name];
+  const listedAs = [...new Set(ds.map((d) => d.listedAs))];
+  const combined = listedAs.length > 1 || listedAs[0] !== name;
 
   return (
     <section className="arch" style={{ '--tc': tc }} aria-labelledby="arch-h">
@@ -242,10 +245,14 @@ function ArchetypePanel({ ev, name }) {
         <h2 id="arch-h">{name}</h2>
         <p className="sub">
           {one ? `One list, finishing ${finishes[0]}.` : `${ds.length} lists. Finishes: ${finishes.join(', ')}.`}
+          {combined && ` Combines the source page’s ${listedAs.join(' and ')}.`}
         </p>
         <div className="chips">
           {ds.map((d) => (
-            <span className="chip" key={d.place}><b>{placeLabel(d)}</b> {d.player}</span>
+            <span className="chip" key={d.place}>
+              <b>{placeLabel(d)}</b> {d.player}
+              {combined && <span className="chip-as"> · {d.listedAs}</span>}
+            </span>
           ))}
         </div>
       </div>

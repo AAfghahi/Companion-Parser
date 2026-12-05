@@ -9,6 +9,16 @@
   "Double-faced cards use the front-face name only. Snow-covered basics keep their own name.",
   "main entries are [card, count, type]; type is the section header the source page used. side entries are [card, count]."
  ],
+ "archetypeGroups": {
+  "Mono White Convoke": [
+   "Mono White Convoke",
+   "Robots Aggro"
+  ],
+  "Turbofog": [
+   "Sultai Fog",
+   "Black Turbofog"
+  ]
+ },
  "decks": [
   {
    "place": 1,

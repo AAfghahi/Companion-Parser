@@ -118,6 +118,7 @@
 .meta .hero .sub { color: var(--text-secondary); margin: 0.4em 0 0; }
 .meta .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .meta .chip { background: var(--tcs); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+.meta .chip-as { color: var(--text-secondary); }
 .meta .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px 40px; }
 .meta .two h3, .meta .sec h3 {
   font-size: 21px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--tc); color: var(--text-primary);

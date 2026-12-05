@@ -76,7 +76,17 @@ const typeRank = (k) => {
 };
 
 export function prepareEvent(raw, notes = {}) {
-  const decks = raw.decks.map((d) => ({ ...d, main: d.main || [], side: d.side || [] }));
+  // Optional "archetypeGroups": { "Shown name": ["Name on source", ...] } combines archetypes.
+  // Each deck keeps its source name in listedAs.
+  const groupOf = {};
+  for (const [to, from] of Object.entries(raw.archetypeGroups || {})) for (const f of from) groupOf[f] = to;
+  const decks = raw.decks.map((d) => ({
+    ...d,
+    archetype: groupOf[d.archetype] || d.archetype,
+    listedAs: d.archetype,
+    main: d.main || [],
+    side: d.side || [],
+  }));
   const byArch = {};
   for (const d of decks) (byArch[d.archetype] = byArch[d.archetype] || []).push(d);
   for (const k in byArch) byArch[k].sort((a, b) => a.place - b.place);
@@ -90,7 +100,11 @@ export function prepareEvent(raw, notes = {}) {
     const k = basicKey(c);
     if (!kind[k]) kind[k] = t;
   }
+  // Source names that were combined still resolve: search, ?a= links and saved tabs.
+  const aliases = {};
+  for (const [from, to] of Object.entries(groupOf)) if (byArch[to]) aliases[from] = to;
   const slugs = {};
+  for (const [from, to] of Object.entries(aliases)) slugs[slugify(from)] = to;
   for (const a of names) slugs[slugify(a)] = a;
   const top8 = decks.filter((d) => d.top8);
   let host = '';
@@ -105,6 +119,7 @@ export function prepareEvent(raw, notes = {}) {
     byArch,
     names,
     slugs,
+    aliases,
     kind,
     curated: notes || {},
     stats: {
@@ -232,14 +247,18 @@ export function nearest(ev, archetype, ds, limit = 3) {
 }
 
 // Search: case-insensitive, accepts partial input or all words in any order.
-export function findArchetypes(query, names) {
+// aliases maps combined source names to the name shown, so they match too.
+export function findArchetypes(query, names, aliases = {}) {
   const t = query.trim().toLowerCase();
   if (!t) return [];
-  const exact = names.find((a) => a.toLowerCase() === t);
-  if (exact) return [exact];
+  const terms = [...names.map((a) => [a, a]), ...Object.entries(aliases)];
+  const exact = terms.find(([term]) => term.toLowerCase() === t);
+  if (exact) return [exact[1]];
   const words = t.split(/\s+/);
-  return names.filter((a) => {
-    const l = a.toLowerCase();
-    return l.includes(t) || words.every((w) => l.includes(w));
-  });
+  const hits = new Set();
+  for (const [term, a] of terms) {
+    const l = term.toLowerCase();
+    if (l.includes(t) || words.every((w) => l.includes(w))) hits.add(a);
+  }
+  return names.filter((a) => hits.has(a));
 }
