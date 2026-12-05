@@ -4,7 +4,7 @@ import './Navigation.css';
 export default function Navigation() {
   const location = useLocation();
 
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
 
   return (
     <nav className="nav-header">
@@ -27,6 +27,11 @@ export default function Navigation() {
         <li>
           <Link to="/calendar" className={isActive('/calendar') ? 'active' : ''}>
             Calendar
+          </Link>
+        </li>
+        <li>
+          <Link to="/events" className={isActive('/events') ? 'active' : ''}>
+            Events
           </Link>
         </li>
       </ul>

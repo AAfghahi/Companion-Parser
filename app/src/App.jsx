@@ -5,6 +5,8 @@ import Dashboard from './pages/Dashboard';
 import SeasonHistory from './pages/SeasonHistory';
 import Calendar from './pages/Calendar';
 import Rules from './pages/Rules';
+import Events from './pages/Events';
+import EventMeta from './pages/EventMeta';
 import './App.css';
 
 function App() {
@@ -17,6 +19,8 @@ function App() {
           <Route path="/seasons" element={<SeasonHistory />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/rules" element={<Rules />} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/events/:slug" element={<EventMeta />} />
         </Routes>
       </Router>
     </StandingsProvider>
