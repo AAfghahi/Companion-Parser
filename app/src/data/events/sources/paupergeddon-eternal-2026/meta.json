@@ -1,0 +1,18 @@
+{
+ "event": "Paupergeddon Eternal 2026",
+ "format": "Pauper",
+ "cut": "Top 64",
+ "field": "Day 1",
+ "source": "https://paupergeddon.com/Stats/Paupergeddon_1226/Paupergeddon_Eternal2026_Top64.html",
+ "notes": [
+  "decks = every Day 1 decklist, one per CSV (Decklists - Day1). archetype = the CSV's folder name.",
+  "Decks with place/top8/player made the Top 64. They were found in the Day 1 CSVs by matching their main deck and sideboard exactly. cutArchetype is the name the Top 64 page gave a deck when it differs from its folder.",
+  "Places 1-8 are listed as 'Top 8' with no final ranking. Three Top 64 lists are 61 cards as printed (places 1, 11, 23).",
+  "Double-faced cards use the front-face name only. Snow-covered basics keep their own name.",
+  "main and side entries are [card, count]. cardTypes gives each main-deck card's type."
+ ],
+ "archetypeGroups": {
+  "Mono White Convoke": ["Mono White Convoke", "Robots Aggro"],
+  "Turbofog": ["Gates Soup", "Black Turbofog"]
+ }
+}

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { loadEvent } from '../data/events';
 import {
-  archetypeColour, autoNotes, cardRows, deckSize, finishLabel, findArchetypes, lastName, nearest,
-  overlap, overviewRows, placeLabel, prepareEvent, slugify, typeColumns, typeCount,
+  aggregateRows, archetypeColour, autoNotes, deckLabel, deckSize, fieldNotes, finishLabel, findArchetypes,
+  fmtNum, fmtPct, lastName, nearest, overlap, overviewRows, pct, placeLabel, prepareEvent, shapeOf, slugify,
 } from '../utils/metaAnalysis';
 import '../styles/pages.css';
 import '../styles/eventMeta.css';
@@ -104,15 +104,19 @@ function MetaGuide({ slug, ev }) {
   };
 
   const listId = `archs-${slug}`;
+  const s = ev.stats;
 
   return (
     <div className="meta">
       <header>
         <div className="container">
-          <h1>{ev.title}: what the {ev.cut} played</h1>
+          <h1>{ev.title}: {ev.hasField ? 'what the field played' : `what the ${ev.cut} played`}</h1>
           <p className="subtitle">
-            {ev.stats.archetypes} archetypes made the cut. Type any archetype into the box to add a tab that
-            compares every list of that deck card by card, or click a name in the overview.
+            {ev.hasField
+              ? `${fmtNum(s.decklists)} ${ev.field ? `${ev.field} ` : ''}decklists in ${s.archetypes} archetypes. The ${s.cutSize} that made the ${ev.cut} are marked ★. `
+              : `${s.archetypes} archetypes made the cut. `}
+            Type any archetype into the box to add a tab that lines up every list of that deck card by card, or
+            click a name in the overview.
           </p>
         </div>
       </header>
@@ -166,7 +170,7 @@ function MetaGuide({ slug, ev }) {
             </>
           )}
           {msg?.none !== undefined && (
-            <>No archetype called “{msg.none}” in this {ev.cut}. Pick one from the list as you type.</>
+            <>No archetype called “{msg.none}” at this event. Pick one from the list as you type.</>
           )}
         </div>
       </nav>
@@ -182,82 +186,155 @@ function MetaGuide({ slug, ev }) {
           </p>
         )}
         <p>
-          Places follow the order on the source page. The Top 8 are listed without a final ranking, so they
-          show as “Top 8”. Tabs you open are remembered in this browser.
+          {ev.cut} places follow the order on the source page. The Top 8 are listed without a final ranking, so
+          they show as “Top 8”. Tabs you open are remembered in this browser.
         </p>
       </footer>
     </div>
   );
 }
 
+const SORTS = {
+  copies: (a, b) => b.copies - a.copies || a.order - b.order,
+  cut: (a, b) => b.cut - a.cut || a.bestPlace - b.bestPlace || a.order - b.order,
+  conversion: (a, b) => b.conversion - a.conversion || b.cut - a.cut || a.order - b.order,
+  best: (a, b) => a.bestPlace - b.bestPlace || b.cut - a.cut || a.order - b.order,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+
 function Overview({ ev }) {
-  const rows = useMemo(() => overviewRows(ev), [ev]);
+  const base = useMemo(() => overviewRows(ev), [ev]);
+  const [sort, setSort] = useState('copies');
+  const rows = useMemo(() => [...base].sort(SORTS[sort]), [base, sort]);
   const s = ev.stats;
+  const field = ev.hasField;
+
+  const asc = (k) => k === 'name' || k === 'best';
+  const sortHead = (k, label, className) => (
+    <th scope="col" className={className} aria-sort={sort === k ? (asc(k) ? 'ascending' : 'descending') : undefined}>
+      <button type="button" className={`sorter${sort === k ? ' on' : ''}`} onClick={() => setSort(k)}>
+        {label}
+        <span aria-hidden="true">{sort === k ? (asc(k) ? ' ▲' : ' ▼') : ''}</span>
+      </button>
+    </th>
+  );
+
   return (
     <section aria-labelledby="ov-h">
       <div className="kpis">
-        <div className="kpi"><b>{s.decklists}</b><span>decklists</span></div>
+        <div className="kpi"><b>{fmtNum(s.decklists)}</b><span>{ev.field ? `${ev.field} ` : ''}decklists</span></div>
         <div className="kpi"><b>{s.archetypes}</b><span>distinct archetypes</span></div>
-        <div className="kpi"><b>{s.singletons}</b><span>archetypes with only one copy</span></div>
+        {field ? (
+          <div className="kpi">
+            <b>{s.cutArchetypes}</b>
+            <span>archetypes put a deck in the {ev.cut}</span>
+          </div>
+        ) : (
+          <div className="kpi"><b>{s.singletons}</b><span>archetypes with only one copy</span></div>
+        )}
         <div className="kpi">
           <b>{s.top8Archetypes} of {s.top8Slots}</b>
           <span>Top 8 slots went to different archetypes</span>
         </div>
       </div>
-      <h2 id="ov-h">Archetype count in the {ev.cut}</h2>
+      <h2 id="ov-h">{field ? 'Archetypes in the field' : `Archetype count in the ${ev.cut}`}</h2>
       <div className="legend">
-        <span><i className="sw sw-t8" />had a Top 8 finish</span>
-        <span><i className="sw sw-no" />no Top 8</span>
-        <span>Click a name to open its tab</span>
+        {field ? (
+          <>
+            <span><i className="sw sw-no" />decks in the field</span>
+            <span><i className="sw sw-t8" />made the {ev.cut}</span>
+            <span>Conversion: share of an archetype’s decks that made the {ev.cut}. Click a heading to sort, a name to open its tab.</span>
+          </>
+        ) : (
+          <>
+            <span><i className="sw sw-t8" />had a Top 8 finish</span>
+            <span><i className="sw sw-no" />no Top 8</span>
+            <span>Click a name to open its tab</span>
+          </>
+        )}
       </div>
-      <ul className="bars">
-        {rows.map((r) => (
-          <li className="bar" key={r.name}>
-            <Link className="nm" to={{ search: `?a=${slugify(r.name)}` }}>{r.name}</Link>
-            <span className="tr" aria-hidden="true">
-              <span className={`fl${r.top8 ? ' t8' : ''}`} style={{ width: `${(r.copies / s.maxCopies) * 100}%` }}>
-                {r.copies}
-              </span>
-            </span>
-            <span className="pl">
-              <span className="sr-only">{r.copies} {r.copies === 1 ? 'copy' : 'copies'}, </span>
-              {r.best} · {r.share.toFixed(1)}%
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="scroll ov-scroll" tabIndex={0} role="region" aria-label="Archetypes table">
+        <table className="g ov">
+          <thead>
+            <tr>
+              {sortHead('name', 'Archetype', 'ov-name')}
+              {sortHead('copies', 'Decks', 'ov-bar')}
+              <th scope="col" className="num">Share</th>
+              {field && sortHead('cut', ev.cut, 'num')}
+              {field && sortHead('conversion', 'Conversion', 'num')}
+              {sortHead('best', 'Best', 'num')}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name}>
+                <th scope="row" className="ov-name">
+                  <Link className="nm" to={{ search: `?a=${slugify(r.name)}` }}>{r.name}</Link>
+                </th>
+                <td className="ov-bar">
+                  <span className="tr" aria-hidden="true">
+                    <span className={`fl${!field && r.top8 ? ' t8' : ''}`} style={{ width: `${(r.copies / s.maxCopies) * 100}%` }}>
+                      {field && r.cut > 0 && <span className="fl-cut" style={{ width: `${(r.cut / r.copies) * 100}%` }} />}
+                    </span>
+                  </span>
+                  <span className="ov-n">{r.copies}</span>
+                </td>
+                <td className="num">{fmtPct(r.share)}</td>
+                {field && <td className="num">{r.cut || '–'}</td>}
+                {field && <td className="num">{r.cut ? fmtPct(r.conversion) : '–'}</td>}
+                <td className="num">{r.best}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
 
 function ArchetypePanel({ ev, name }) {
   const ds = ev.byArch[name];
+  const cut = ds.filter((d) => d.madeCut);
   const tc = archetypeColour(name);
-  const one = ds.length === 1;
-  const finishes = ds.map(finishLabel);
+  const N = ds.length;
   const curated = ev.curated[name];
   const listedAs = [...new Set(ds.map((d) => d.listedAs))];
   const combined = listedAs.length > 1 || listedAs[0] !== name;
+  const hasRest = cut.length < N;
+
+  let sub;
+  if (!ev.hasField) {
+    const f = ds.map(finishLabel);
+    sub = N === 1 ? `One list, finishing ${f[0]}.` : `${N} lists. Finishes: ${f.join(', ')}.`;
+  } else {
+    sub = `${N === 1 ? 'One deck' : `${fmtNum(N)} decks`} in the field (${fmtPct(pct(N, ev.decks.length))}). `;
+    sub += cut.length
+      ? `${cut.length} made the ${ev.cut} (${fmtPct(pct(cut.length, N))} conversion): ${cut.map(finishLabel).join(', ')}.`
+      : `None made the ${ev.cut}.`;
+  }
 
   return (
     <section className="arch" style={{ '--tc': tc }} aria-labelledby="arch-h">
       <div className="hero">
         <h2 id="arch-h">{name}</h2>
         <p className="sub">
-          {one ? `One list, finishing ${finishes[0]}.` : `${ds.length} lists. Finishes: ${finishes.join(', ')}.`}
-          {combined && ` Combines the source page’s ${listedAs.join(' and ')}.`}
+          {sub}
+          {combined && ` Combines ${listedAs.join(' and ')}.`}
         </p>
-        <div className="chips">
-          {ds.map((d) => (
-            <span className="chip" key={d.place}>
-              <b>{placeLabel(d)}</b> {d.player}
-              {combined && <span className="chip-as"> · {d.listedAs}</span>}
-            </span>
-          ))}
-        </div>
+        {cut.length > 0 && (
+          <div className="chips">
+            {cut.map((d) => (
+              <span className="chip" key={d.key}>
+                {ev.hasField && <span aria-hidden="true">★ </span>}
+                <b>{placeLabel(d)}</b> {d.player}
+                {d.cutArchetype && d.cutArchetype !== name && <span className="chip-as"> · listed as {d.cutArchetype}</span>}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {one ? (
+      {N === 1 && (
         <div className="stat">
           <span className="big">1</span>
           <p>
@@ -265,22 +342,78 @@ function ArchetypePanel({ ev, name }) {
             below, with the closest lists from other archetypes.
           </p>
         </div>
-      ) : curated ? (
-        // Hand-written notes from <slug>.notes.json, a file in this repo: trusted HTML.
-        <div className="curated" dangerouslySetInnerHTML={{ __html: curated }} />
-      ) : (
-        <AutoNotes ev={ev} ds={ds} />
       )}
 
-      {!one && <DeckShape ds={ds} />}
-      {ds.length >= 3 && <Similarity ds={ds} />}
-      <CardGrid ev={ev} ds={ds} />
+      {N > 1 && hasRest && (
+        <>
+          <h3 className="lbl">Across all {fmtNum(N)} lists</h3>
+          <FieldNotes ev={ev} ds={ds} cutName={ev.cut} />
+        </>
+      )}
+
+      {N > 1 && (curated || cut.length >= 2) && (
+        <>
+          {hasRest && <h3 className="lbl">The {cut.length} {ev.cut} lists</h3>}
+          {curated
+            // Hand-written notes from <slug>.notes.json, a file in this repo: trusted HTML.
+            ? <div className="curated" dangerouslySetInnerHTML={{ __html: curated }} />
+            : <AutoNotes ev={ev} ds={cut} />}
+        </>
+      )}
+
+      {cut.length >= 3 && <Similarity ds={cut} cutName={ev.cut} hasField={ev.hasField} />}
+      <AggregateGrid ev={ev} ds={ds} combined={combined} />
       <Nearest ev={ev} name={name} ds={ds} />
     </section>
   );
 }
 
 const joinList = (a) => (a.length ? a.join(', ') : 'none');
+const capped = (a, n = 14) => (a.length > n ? `${a.slice(0, n).join(', ')}, and ${a.length - n} more` : joinList(a));
+
+function FieldNotes({ ev, ds, cutName }) {
+  const n = useMemo(() => fieldNotes(ev, ds), [ev, ds]);
+  return (
+    <>
+      <div className="stat">
+        <span className="big">{n.shared}/{n.minSize}</span>
+        <p>
+          main-deck cards are in every one of the {fmtNum(n.count)} lists at the same count or higher, counting
+          snow and regular basics as the same.
+        </p>
+      </div>
+      <div className="two">
+        <div>
+          <h3>The core</h3>
+          <ul>
+            <li><b>In every list:</b> {capped(n.inAll)}.</li>
+            {n.most.length > 0 && <li><b>In half or more of the lists:</b> {capped(n.most)}.</li>}
+            {n.sideMost.length > 0 && <li><b>Sideboard, in half or more:</b> {capped(n.sideMost)}.</li>}
+            <li>
+              <b>Lands:</b> {n.lands.avg} on average
+              {n.lands.min !== n.lands.max ? ` (${n.lands.min}–${n.lands.max})` : ''}.
+              {n.sizes && ` Deck sizes run ${n.sizes.min}–${n.sizes.max}.`}
+            </li>
+          </ul>
+        </div>
+        {(n.more.length > 0 || n.fewer.length > 0) && (
+          <div>
+            <h3>{cutName} lists vs the rest</h3>
+            <ul>
+              {n.more.length > 0 && <li><b>More of:</b> {joinList(n.more)}.</li>}
+              {n.fewer.length > 0 && <li><b>Less of:</b> {joinList(n.fewer)}.</li>}
+            </ul>
+            <p className="key">
+              Average copies per deck: the {n.cutCount} {cutName} lists vs the other {fmtNum(n.restCount)}. Only
+              gaps of 0.75 copies or more are shown.
+            </p>
+          </div>
+        )}
+      </div>
+      <p className="auto">Worked out automatically from the decklists.</p>
+    </>
+  );
+}
 
 function AutoNotes({ ev, ds }) {
   const n = useMemo(() => autoNotes(ev, ds), [ev, ds]);
@@ -295,7 +428,7 @@ function AutoNotes({ ev, ds }) {
   }
   for (const x of n.onlyOne) {
     split.push(
-      <li key={`only-${x.deck.place}`}>
+      <li key={`only-${x.deck.key}`}>
         <b>Only {x.deck.player} ({placeLabel(x.deck)}):</b>{' '}
         {x.main.length ? `main ${joinList(x.main)}` : ''}
         {x.main.length && x.side.length ? '; ' : ''}
@@ -334,62 +467,33 @@ function AutoNotes({ ev, ds }) {
   );
 }
 
-function DeckShape({ ds }) {
-  const kinds = typeColumns(ds);
-  return (
-    <div className="sec">
-      <h3>Deck shape</h3>
-      <div className="scroll" tabIndex={0} role="region" aria-label="Deck shape table">
-        <table className="g">
-          <thead>
-            <tr>
-              <th scope="col">List</th>
-              {kinds.map((k) => <th scope="col" key={k}>{k}</th>)}
-              <th scope="col">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ds.map((d) => (
-              <tr key={d.place}>
-                <th scope="row" className="nm">{placeLabel(d)} {d.player}</th>
-                {kinds.map((k) => <td className="c" key={k}>{typeCount(d, k) || '–'}</td>)}
-                <td className="c">{deckSize(d)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function Similarity({ ds }) {
+function Similarity({ ds, cutName, hasField }) {
   const lab = (d) => `${placeLabel(d)} ${lastName(d.player)}`;
   const size = Math.min(...ds.map(deckSize));
   return (
     <div className="sec">
-      <h3>How alike each pair is</h3>
+      <h3>How alike each pair is{hasField ? ` (${cutName} lists)` : ''}</h3>
       <p className="key">Main-deck cards in common. Snow and regular basics count as the same.</p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Pairwise similarity table">
         <table className="g">
           <thead>
             <tr>
               <td />
-              {ds.map((d) => <th scope="col" key={d.place}>{lab(d)}</th>)}
+              {ds.map((d) => <th scope="col" key={d.key}>{lab(d)}</th>)}
             </tr>
           </thead>
           <tbody>
             {ds.map((a, i) => (
-              <tr key={a.place}>
+              <tr key={a.key}>
                 <th scope="row" className="nm">{lab(a)}</th>
                 {ds.map((b, j) => {
-                  if (i === j) return <td className="c" key={b.place}><span className="dash">–</span></td>;
+                  if (i === j) return <td className="c" key={b.key}><span className="dash">–</span></td>;
                   const v = overlap(a, b);
-                  const pct = Math.max(0, ((v - 0.58 * size) / (0.42 * size)) * 85);
+                  const p = Math.max(0, ((v - 0.58 * size) / (0.42 * size)) * 85);
                   return (
-                    <td className="c" key={b.place}>
+                    <td className="c" key={b.key}>
                       <span style={{
-                        background: `color-mix(in srgb, var(--tc) ${pct}%, transparent)`,
+                        background: `color-mix(in srgb, var(--tc) ${p}%, transparent)`,
                         color: v >= 0.87 * size ? '#fff' : undefined,
                       }}
                       >
@@ -407,88 +511,200 @@ function Similarity({ ds }) {
   );
 }
 
-function CardGrid({ ev, ds }) {
-  const [mode, setMode] = useState('all');
-  const one = ds.length === 1;
-  const zones = useMemo(
-    () => [['main', cardRows(ev, ds, 'main')], ['side', cardRows(ev, ds, 'side')]],
-    [ev, ds],
-  );
-  const cols = ds.length + (one ? 1 : 2);
+const fmtAvg = (x) => (x === 0 ? '0' : x < 0.05 ? '<0.1' : x >= 9.95 ? x.toFixed(0) : x.toFixed(1).replace(/\.0$/, ''));
+const SUMMARY = ['Lands', 'Creatures', 'Other spells', 'Total'];
 
-  const body = [];
-  for (const [zone, rows] of zones) {
-    let group = null;
-    for (const r of rows) {
-      if (mode === 'diff' && r.status === 'Locked') continue;
-      if (r.kind !== group) {
-        group = r.kind;
-        body.push(
-          <tr className="grp" key={`${zone}-g-${group}`}>
-            <td colSpan={cols}>{zone === 'main' ? `Main deck · ${group}` : 'Sideboard'}</td>
-          </tr>,
-        );
-      }
-      const mx = Math.max(4, ...r.v);
-      body.push(
-        <tr key={`${zone}-${r.key}`}>
-          <th scope="row" className="nm">{r.label}</th>
-          {r.v.map((v, i) => {
-            const snow = r.printed[i] && r.printed[i] !== r.key;
-            return (
-              <td className="c" key={ds[i].place}>
-                {v ? (
-                  <span style={{
-                    background: `color-mix(in srgb, var(--tc) ${20 + (v / mx) * 60}%, transparent)`,
-                    color: v / mx > 0.6 ? '#fff' : undefined,
-                  }}
-                  >
-                    {v}
-                    {snow && <><span aria-hidden="true" title={r.printed[i]}>❄</span><span className="sr-only"> {r.printed[i]}</span></>}
-                  </span>
-                ) : (
-                  <span className="dash" aria-label="none">–</span>
-                )}
-              </td>
-            );
-          })}
-          {!one && <td><span className={`st ${r.status.split(' ')[0]}`}>{r.status}</span></td>}
-        </tr>,
-      );
+// Every list of an archetype side by side: a column per deck, the average and share per card,
+// filters to keep decks with or without a card, and columns that can be hidden.
+function AggregateGrid({ ev, ds, combined }) {
+  const cutCount = ds.filter((d) => d.madeCut).length;
+  const canScope = ev.hasField && cutCount > 0 && cutCount < ds.length;
+  const [scope, setScope] = useState('all');
+  const [filters, setFilters] = useState({}); // row key -> 'with' | 'without'
+  const [hidden, setHidden] = useState([]); // deck keys
+
+  const base = useMemo(() => (scope === 'cut' ? ds.filter((d) => d.madeCut) : ds), [ds, scope]);
+  const filterList = Object.entries(filters);
+  const shown = useMemo(() => base.filter((d) => {
+    if (hidden.includes(d.key)) return false;
+    for (const [key, f] of Object.entries(filters)) {
+      const [zone, card] = [key.slice(0, 4), key.slice(5)];
+      const n = (zone === 'main' ? d.mm : d.sm)[card] || 0;
+      if (f === 'with' ? !n : n) return false;
     }
-  }
+    return true;
+  }), [base, hidden, filters]);
+  const groups = useMemo(() => aggregateRows(ev, base, shown), [ev, base, shown]);
+  const shapes = useMemo(() => shown.map(shapeOf), [shown]);
+  const labels = useMemo(() => new Map(ds.map((d) => [d.key, deckLabel(d, combined)])), [ds, combined]);
+  const one = ds.length === 1;
+
+  const setFilter = (row, f) => setFilters((cur) => {
+    const next = { ...cur };
+    if (next[row.key] === f) delete next[row.key];
+    else next[row.key] = f;
+    return next;
+  });
+  const clearAll = () => { setFilters({}); setHidden([]); };
+  const rowLabel = (key) => {
+    for (const g of groups) for (const r of g.rows) if (r.key === key) return r.label;
+    return key.slice(5);
+  };
+  const busy = filterList.length > 0 || hidden.length > 0;
+  const cols = shown.length + 4;
 
   return (
     <div className="sec">
       <div className="gridhead">
-        <h3>{one ? 'Decklist' : 'Every card, side by side'}</h3>
-        {!one && (
-          <div className="seg" role="group" aria-label="Rows to show">
-            <button type="button" aria-pressed={mode === 'all'} onClick={() => setMode('all')}>All cards</button>
-            <button type="button" aria-pressed={mode === 'diff'} onClick={() => setMode('diff')}>Differences only</button>
+        <h3>{one ? 'Decklist' : 'Every list, card by card'}</h3>
+        {canScope && (
+          <div className="seg" role="group" aria-label="Decks to include">
+            <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+              All {fmtNum(ds.length)} decks
+            </button>
+            <button type="button" aria-pressed={scope === 'cut'} onClick={() => setScope('cut')}>
+              {ev.cut} only ({cutCount})
+            </button>
           </div>
         )}
       </div>
       {!one && (
         <p className="key">
-          Locked: same count in every list. Flex: in every list, counts differ. Some / Only one: missing from at
-          least one list. ❄ marks a snow-covered basic.
+          Avg: average copies per deck shown. Decks: share of the decks shown that play the card.
+          {' '}✔ keeps only decks with a card, ✗ only decks without it. × hides a deck.
+          {ev.hasField && ` ★ marks decks that made the ${ev.cut}.`} ❄ marks a snow-covered basic.
         </p>
       )}
-      <div className="scroll" tabIndex={0} role="region" aria-label="Card by card table">
-        <table className="g">
-          <thead>
-            <tr>
-              <th scope="col">Card</th>
-              {ds.map((d) => (
-                <th scope="col" key={d.place}>{placeLabel(d)}<br />{lastName(d.player)}</th>
-              ))}
-              {!one && <th scope="col" className="stcol">Status</th>}
-            </tr>
-          </thead>
-          <tbody>{body}</tbody>
-        </table>
-      </div>
+      {!one && (
+        <div className="agg-status" role="status">
+          <span>Showing {fmtNum(shown.length)} of {fmtNum(base.length)} decks.</span>
+          {filterList.map(([key, f]) => (
+            <button type="button" className="fchip" key={key} onClick={() => setFilter({ key }, f)} aria-label={`Remove filter: ${f} ${rowLabel(key)}`}>
+              {f === 'with' ? '✔ with' : '✗ without'} {rowLabel(key)}{key.startsWith('side') ? ' (side)' : ''} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+          {hidden.length > 0 && (
+            <button type="button" className="fchip" onClick={() => setHidden([])}>
+              Show {hidden.length} hidden {hidden.length === 1 ? 'deck' : 'decks'}
+            </button>
+          )}
+          {busy && <button type="button" className="fchip clear" onClick={clearAll}>Clear all</button>}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="meta-msg">No deck matches these filters.</p>
+      ) : (
+        <div className="scroll agg-scroll" tabIndex={0} role="region" aria-label="Every list, card by card">
+          <table className="g agg">
+            <thead>
+              <tr>
+                <th scope="col" className="s1 cardh">Card</th>
+                <th scope="col" className="s2"><span className="sr-only">Filter</span></th>
+                <th scope="col" className="s3">Avg</th>
+                <th scope="col" className="s4">Decks</th>
+                {shown.map((d) => (
+                  <th scope="col" key={d.key} className={`dk${d.madeCut && ev.hasField ? ' cutcol' : ''}`}>
+                    <span className="vlab" title={d.madeCut ? `${placeLabel(d)} ${d.player}` : labels.get(d.key)}>
+                      {d.madeCut && ev.hasField && <span aria-hidden="true">★ </span>}
+                      {d.madeCut ? `${placeLabel(d)} ${lastName(d.player)}` : labels.get(d.key)}
+                    </span>
+                    {!one && (
+                      <button
+                        type="button"
+                        className="hide"
+                        aria-label={`Hide ${d.madeCut ? `${d.player} (${placeLabel(d)})` : labels.get(d.key)}`}
+                        onClick={() => setHidden((h) => [...h, d.key])}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {SUMMARY.map((k) => {
+                const v = shapes.map((x) => x[k]);
+                const a = v.reduce((s, x) => s + x, 0) / v.length;
+                return (
+                  <tr className={`sum${k === 'Total' ? ' tot' : ''}`} key={`sum-${k}`}>
+                    <th scope="row" className="s1">{k}</th>
+                    <td className="s2" />
+                    <td className="s3 avg">{a.toFixed(1)}</td>
+                    <td className="s4" />
+                    {v.map((x, i) => <td className="c" key={shown[i].key}>{x || ''}</td>)}
+                  </tr>
+                );
+              })}
+              {groups.map((g) => {
+                const rows = g.rows.filter((r) => r.n > 0 || filters[r.key]);
+                if (!rows.length) return null;
+                return [
+                  <tr className="grp" key={`g-${g.group}`}>
+                    <th scope="colgroup" className="s1" colSpan={4}>{g.group === 'Sideboard' ? 'Sideboard' : g.group}</th>
+                    <td colSpan={cols - 4} />
+                  </tr>,
+                  ...rows.map((r) => {
+                    const everywhere = r.n === shown.length;
+                    const f = filters[r.key];
+                    const mx = Math.max(4, ...r.v);
+                    return (
+                      <tr key={r.key}>
+                        <th scope="row" className="s1 nm">{r.label}</th>
+                        <td className="s2 flt">
+                          {everywhere && !f && !one ? (
+                            <span className="all" title="In every deck shown" aria-label="In every deck shown">✔</span>
+                          ) : !one && (
+                            <>
+                              <button
+                                type="button"
+                                className={`fb yes${f === 'with' ? ' on' : ''}`}
+                                aria-pressed={f === 'with'}
+                                aria-label={`Only decks with ${r.label}${r.zone === 'side' ? ' in the sideboard' : ''}`}
+                                onClick={() => setFilter(r, 'with')}
+                              >
+                                ✔
+                              </button>
+                              <button
+                                type="button"
+                                className={`fb no${f === 'without' ? ' on' : ''}`}
+                                aria-pressed={f === 'without'}
+                                aria-label={`Only decks without ${r.label}${r.zone === 'side' ? ' in the sideboard' : ''}`}
+                                onClick={() => setFilter(r, 'without')}
+                              >
+                                ✗
+                              </button>
+                            </>
+                          )}
+                        </td>
+                        <td className="s3 avg">{fmtAvg(r.avg)}</td>
+                        <td className="s4 shr">{fmtPct(r.share)}</td>
+                        {r.v.map((v, i) => {
+                          const snow = r.printed[i] && r.printed[i] !== r.card;
+                          return (
+                            <td className={`c${shown[i].madeCut && ev.hasField ? ' cutcol' : ''}`} key={shown[i].key}>
+                              {v ? (
+                                <span style={{
+                                  background: `color-mix(in srgb, var(--tc) ${20 + (v / mx) * 60}%, transparent)`,
+                                  color: v / mx > 0.6 ? '#fff' : undefined,
+                                }}
+                                >
+                                  {v}
+                                  {snow && <><span aria-hidden="true" title={r.printed[i]}>❄</span><span className="sr-only"> {r.printed[i]}</span></>}
+                                </span>
+                              ) : null}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  }),
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -503,7 +719,7 @@ function Nearest({ ev, name, ds }) {
           <li key={t.deck.archetype} style={{ '--tc': archetypeColour(t.deck.archetype) }}>
             <Link to={{ search: `?a=${slugify(t.deck.archetype)}` }}>
               <b>{t.v}/{deckSize(t.deck)}</b>
-              {t.deck.archetype}: {placeLabel(t.deck)} {t.deck.player}
+              {t.deck.archetype}: {t.deck.madeCut ? `${placeLabel(t.deck)} ${t.deck.player}` : `a ${ev.field || 'field'} list`}
             </Link>
           </li>
         ))}

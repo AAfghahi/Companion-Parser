@@ -1,6 +1,9 @@
 // Every event is one JSON file in this folder: <slug>.json (decklists) and, optionally,
 // <slug>.notes.json ({ "notes": { "<Archetype>": "<html>" } }) with hand-written analysis.
 // The slug in the file name becomes the URL: /#/events/<slug>.
+// Build <slug>.json from a folder of per-archetype decklist CSVs (plus, optionally, the
+// decklists that made the cut) with app/scripts/import-event.mjs; its inputs are kept in
+// sources/<slug>/. Files in sources/ are not loaded by the site.
 // Nothing here is in the main bundle: each file loads only when a page asks for it.
 
 const loaders = import.meta.glob(['./*.json', '!./*.notes.json'], { import: 'default' });
