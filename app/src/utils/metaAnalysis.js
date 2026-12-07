@@ -3,7 +3,7 @@
 // Pure functions with no React or DOM, so the same rules apply to every event file in
 // src/data/events/. Event schema (see scripts/import-event.mjs):
 //   { event, format, cut, field?, source, archetypeGroups?, cardTypes?, decks: [{
-//       id?, archetype, cutArchetype?, place?, top8?, player?,
+//       id?, archetype, filedAs?, cutArchetype?, place?, top8?, player?,
 //       main: [[card, count, type?]], side: [[card, count]] }] }
 // A deck with a place made the cut (e.g. the Top 64). The rest are the wider field.
 // A main-deck card's type comes from its entry or, failing that, from cardTypes.
@@ -152,6 +152,7 @@ export function prepareEvent(raw, notes = {}) {
     aliases,
     kind,
     curated: notes || {},
+    misc: new Set(raw.miscArchetypes || []),
     hasField: decks.some((d) => !d.madeCut),
     stats: {
       decklists: decks.length,
@@ -189,6 +190,7 @@ export function overviewRows(ev) {
 export function deckLabel(d, combined) {
   if (d.madeCut) return d.player;
   const m = /_(\d+)$/.exec(d.key);
+  if (d.filedAs) return `${d.filedAs} ${m ? m[1] : ''}`.trim();
   if (combined) return `${d.listedAs} ${m ? m[1] : ''}`.trim();
   return m ? `List ${m[1]}` : d.key;
 }
@@ -372,6 +374,88 @@ export function shapeOf(d) {
   }
   return s;
 }
+
+// Aggregate decklist (Frank Karsten's method). Every copy of a card is a slot: the k-th copy is
+// weighted by the share of lists playing at least k copies, so a card's slots add up to its
+// average count. The highest-weighted slots fill the most common deck size (main) and
+// sideboard size. Snow and regular basics are pooled, shown under the more common printing.
+export function aggregateDeck(ds) {
+  const N = ds.length;
+  const mode = (xs) => {
+    const c = new Map();
+    for (const x of xs) c.set(x, (c.get(x) || 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
+  };
+  const build = (zone, size) => {
+    const counts = new Map(); // key -> per-deck counts
+    const printings = new Map(); // key -> Map(printed name -> copies)
+    const types = new Map();
+    ds.forEach((d, i) => {
+      for (const [c, n, t] of d[zone]) {
+        const k = basicKey(c);
+        if (!counts.has(k)) counts.set(k, new Array(N).fill(0));
+        counts.get(k)[i] += n;
+        if (!printings.has(k)) printings.set(k, new Map());
+        printings.get(k).set(c, (printings.get(k).get(c) || 0) + n);
+        if (t && !types.has(k)) types.set(k, t);
+      }
+    });
+    const slots = [];
+    const stats = new Map();
+    for (const [k, v] of counts) {
+      const total = v.reduce((s, x) => s + x, 0);
+      const played = v.filter(Boolean).length;
+      stats.set(k, { avg: total / N, share: pct(played, N) });
+      for (let c = 1; c <= Math.max(...v); c++) {
+        slots.push({ k, w: v.filter((x) => x >= c).length / N, avg: total / N });
+      }
+    }
+    slots.sort((a, b) => b.w - a.w || b.avg - a.avg || a.k.localeCompare(b.k));
+    // Main deck: lands and spells fill separately, the land count set to the average rounded,
+    // so heavily-played basics cannot crowd out spells (or the reverse).
+    const isLand = (sl) => (types.get(sl.k) || 'Lands') === 'Lands';
+    let pools = [[slots, size]];
+    if (zone === 'main') {
+      const lands = Math.round(avg(ds.map(landCount)));
+      pools = [[slots.filter(isLand), lands], [slots.filter((sl) => !isLand(sl)), size - lands]];
+    }
+    const picked = new Map();
+    let tie = false;
+    let left = 0;
+    const rest = [];
+    for (const [pool, n] of pools) {
+      const take = pool.slice(0, n);
+      for (const sl of take) picked.set(sl.k, (picked.get(sl.k) || 0) + 1);
+      if (take.length && pool[n] && pool[n].w === take[take.length - 1].w) tie = true;
+      left += n - take.length;
+      rest.push(...pool.slice(n));
+    }
+    // If one pool ran short, fill from what is left of the other.
+    rest.sort((a, b) => b.w - a.w || b.avg - a.avg || a.k.localeCompare(b.k));
+    for (const sl of rest.slice(0, left)) picked.set(sl.k, (picked.get(sl.k) || 0) + 1);
+    return {
+      tie,
+      cards: [...picked].map(([k, n]) => ({
+        card: [...printings.get(k)].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0],
+        n,
+        avg: stats.get(k).avg,
+        share: stats.get(k).share,
+        group: zone === 'side' ? 'Sideboard' : gridGroup(types.get(k) || 'Lands'),
+      })).sort((a, b) => b.n - a.n || b.avg - a.avg || a.card.localeCompare(b.card)),
+    };
+  };
+  const mainSize = mode(ds.map(deckSize));
+  const sideSize = mode(ds.map((d) => d.side.reduce((s, x) => s + x[1], 0)));
+  const main = build('main', mainSize);
+  const side = build('side', sideSize);
+  return { count: N, mainSize, sideSize, main: main.cards, side: side.cards, tie: main.tie || side.tie };
+}
+
+// Plain-text list (MTGO / Arena import style).
+export const deckText = (agg) => [
+  ...agg.main.map((c) => `${c.n} ${c.card}`),
+  ...(agg.side.length ? ['', 'Sideboard', ...agg.side.map((c) => `${c.n} ${c.card}`)] : []),
+].join('\n');
 
 // The 3 other archetypes whose single closest list shares the most main-deck cards with any list here.
 export function nearest(ev, archetype, ds, limit = 3) {

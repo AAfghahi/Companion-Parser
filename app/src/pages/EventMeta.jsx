@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { loadEvent } from '../data/events';
 import {
-  aggregateRows, archetypeColour, autoNotes, deckLabel, deckSize, fieldNotes, finishLabel, findArchetypes,
+  aggregateDeck, aggregateRows, archetypeColour, deckText, autoNotes, deckLabel, deckSize, fieldNotes, finishLabel, findArchetypes,
   fmtNum, fmtPct, lastName, nearest, overlap, overviewRows, pct, placeLabel, prepareEvent, shapeOf, slugify,
 } from '../utils/metaAnalysis';
 import '../styles/pages.css';
@@ -344,6 +344,8 @@ function ArchetypePanel({ ev, name }) {
         </div>
       )}
 
+      {N > 1 && <AggregateList ev={ev} ds={ds} misc={ev.misc.has(name)} />}
+
       {N > 1 && hasRest && (
         <>
           <h3 className="lbl">Across all {fmtNum(N)} lists</h3>
@@ -365,6 +367,91 @@ function ArchetypePanel({ ev, name }) {
       <AggregateGrid ev={ev} ds={ds} combined={combined} />
       <Nearest ev={ev} name={name} ds={ds} />
     </section>
+  );
+}
+
+const fmt1 = (x) => (x < 0.05 ? '<0.1' : x.toFixed(1));
+
+function AggregateList({ ev, ds, misc }) {
+  const cut = useMemo(() => ds.filter((d) => d.madeCut), [ds]);
+  const canScope = ev.hasField && cut.length >= 2 && cut.length < ds.length;
+  const [scope, setScope] = useState('all');
+  const [copied, setCopied] = useState('');
+  const pool = scope === 'cut' ? cut : ds;
+  const agg = useMemo(() => aggregateDeck(pool), [pool]);
+
+  if (misc) {
+    return (
+      <div className="sec agg-list">
+        <h3>Aggregate decklist</h3>
+        <p className="key">This group collects unrelated decks, so there is no meaningful average list.</p>
+      </div>
+    );
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(deckText(agg));
+      setCopied('Copied.');
+    } catch {
+      setCopied('Could not copy. Select the list and copy it instead.');
+    }
+  };
+  const groups = ['Lands', 'Creatures', 'Other spells']
+    .map((g) => ({ g, cards: agg.main.filter((c) => c.group === g) }))
+    .filter((x) => x.cards.length);
+  const line = (c) => (
+    <li key={c.card}>
+      <span className="q">{c.n}</span>
+      <span className="cn">{c.card}</span>
+      <span className="av" title={`Average ${c.avg.toFixed(2)} copies; in ${fmtPct(c.share)} of lists`}>
+        avg {fmt1(c.avg)} · {fmtPct(c.share)}
+      </span>
+    </li>
+  );
+
+  return (
+    <div className="sec agg-list">
+      <div className="gridhead">
+        <h3>Aggregate decklist</h3>
+        <div className="agg-tools">
+          {canScope && (
+            <div className="seg" role="group" aria-label="Lists to average">
+              <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+                All {fmtNum(ds.length)} lists
+              </button>
+              <button type="button" aria-pressed={scope === 'cut'} onClick={() => setScope('cut')}>
+                {ev.cut} ({cut.length})
+              </button>
+            </div>
+          )}
+          <button type="button" className="copy" onClick={copy}>Copy list</button>
+        </div>
+      </div>
+      <p className="key">
+        The average of {fmtNum(agg.count)} lists. Each copy of a card is ranked by the share of lists that play at
+        least that many, and the top {agg.mainSize} make the main deck, with lands kept to the average land count;
+        the sideboard takes the top {agg.sideSize}. Beside each card: its average copies and share of lists playing it.
+        {agg.tie && ' Some last slots were tied; ties go to the card with the higher average.'}
+        <span className="copied" role="status"> {copied}</span>
+      </p>
+      <div className="agg-cols">
+        <div>
+          {groups.map(({ g, cards }) => (
+            <div key={g}>
+              <h4>{g} ({cards.reduce((s, c) => s + c.n, 0)})</h4>
+              <ul className="dl">{cards.map(line)}</ul>
+            </div>
+          ))}
+        </div>
+        {agg.side.length > 0 && (
+          <div>
+            <h4>Sideboard ({agg.side.reduce((s, c) => s + c.n, 0)})</h4>
+            <ul className="dl">{agg.side.map(line)}</ul>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

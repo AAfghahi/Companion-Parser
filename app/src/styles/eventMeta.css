@@ -241,3 +241,24 @@
   .meta table.agg .s2, .meta table.agg .s3, .meta table.agg .s4 { position: static; left: auto; }
   .meta table.agg thead .s2, .meta table.agg thead .s3, .meta table.agg thead .s4 { position: sticky; }
 }
+
+/* Aggregate decklist */
+.meta .agg-list { margin-top: 0; margin-bottom: 34px; padding: 16px 18px; border: 1px solid var(--border); border-left: 6px solid var(--tc); border-radius: 6px; }
+.meta .agg-list .gridhead { margin-bottom: 0; }
+.meta .agg-list .gridhead h3 { border-bottom: 0; padding-bottom: 0; }
+.meta .agg-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.meta .copy {
+  font: inherit; font-weight: 600; font-size: 14px; padding: 0 16px; min-height: 44px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer;
+}
+.meta .copied { color: var(--text-primary); }
+.meta .agg-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 8px 40px; margin-top: 10px; }
+.meta .agg-cols h4 {
+  margin: 12px 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary);
+}
+.meta .dl { list-style: none; margin: 0; padding: 0; }
+.meta .dl li { display: grid; grid-template-columns: 2.2ch minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.meta .dl .q { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.meta .dl .cn { color: var(--text-primary); overflow-wrap: anywhere; }
+.meta .dl .av { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meta .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

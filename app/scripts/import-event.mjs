@@ -10,7 +10,9 @@
 //                                        CSVs by matching contents and marked with their place)
 //     --out  app/src/data/events/<slug>.json
 //     [--meta path/to/meta.json]         (optional: event, format, cut, field, source, notes,
-//                                        archetypeGroups; defaults to the --cut file's, then --out's)
+//                                        archetypeGroups, miscArchetypes (catch-all groups that get
+//                                        no aggregate list), reassign ({ "<csv file name>": "<archetype>" }
+//                                        for lists filed in the wrong folder); defaults to the --cut file's, then --out's)
 //
 // Card types come from the --cut file where it has them, then from scripts/card-types-cache.json,
 // then from Scryfall (api.scryfall.com) for anything still unknown. New lookups are added to the
@@ -112,6 +114,15 @@ for (const dir of fs.readdirSync(args.csv).sort(natural)) {
 }
 console.log(`Read ${decks.length} decklists in ${new Set(decks.map((d) => d.archetype)).size} archetype folders.`);
 
+// Lists filed under the wrong archetype: move them, remembering the folder they came from.
+for (const [id, to] of Object.entries(meta.reassign || {})) {
+  const d = decks.find((x) => x.id === id);
+  if (!d) { console.warn(`  reassign: no list called ${id}`); continue; }
+  d.filedAs = d.archetype;
+  d.archetype = to;
+  console.log(`  moved ${id} from ${d.filedAs} to ${to}`);
+}
+
 // Look up types for cards still unknown.
 const unknown = [...new Set(decks.flatMap((d) => [...d.main.keys()]))]
   .map((k) => canonical.get(k))
@@ -185,6 +196,7 @@ const out = {
   source: meta.source,
   notes: meta.notes,
   archetypeGroups: meta.archetypeGroups,
+  miscArchetypes: meta.miscArchetypes,
   cardTypes: usedTypes,
   decks: decks.map((d) => {
     for (const k of d.main.keys()) usedTypes[name(k)] = types[name(k)] || 'Other';
@@ -194,6 +206,7 @@ const out = {
       archetype: d.archetype,
       ...(d.place != null && { place: d.place, top8: d.top8, player: d.player }),
       ...(d.cutArchetype && { cutArchetype: d.cutArchetype }),
+      ...(d.filedAs && { filedAs: d.filedAs }),
       main: list(d.main),
       side: list(d.side),
     };
