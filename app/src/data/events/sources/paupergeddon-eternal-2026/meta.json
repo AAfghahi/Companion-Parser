@@ -16,7 +16,12 @@
   "Spy_Combo_1": "Pingers Tron",
   "Spy_Combo_53": "Pingers Tron",
   "Spy_Combo_63": "Pingers Tron",
-  "Spy_Combo_94": "Pingers Tron"
+  "Spy_Combo_94": "Pingers Tron",
+  "Blue_Turbofog_1": "Flicker Tron",
+  "Black_Turbofog_1": "Gardens",
+  "Mono_Blue_Faeries_12": "Dimir Faeries",
+  "White_Weenie_12": "Mono White Convoke",
+  "Gruul_Ponza_1": "Gruul Monsters"
  },
  "archetypeGroups": {
   "Mono White Convoke": ["Mono White Convoke", "Robots Aggro"],
