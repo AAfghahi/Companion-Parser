@@ -13,10 +13,10 @@
  ],
  "miscArchetypes": ["Others"],
  "reassign": {
-  "Spy_Combo_1": "Monster Tron",
-  "Spy_Combo_53": "Monster Tron",
-  "Spy_Combo_63": "Monster Tron",
-  "Spy_Combo_94": "Monster Tron"
+  "Spy_Combo_1": "Pingers Tron",
+  "Spy_Combo_53": "Pingers Tron",
+  "Spy_Combo_63": "Pingers Tron",
+  "Spy_Combo_94": "Pingers Tron"
  },
  "archetypeGroups": {
   "Mono White Convoke": ["Mono White Convoke", "Robots Aggro"],
